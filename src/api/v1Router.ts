@@ -1,6 +1,6 @@
 import crypto from "node:crypto";
 import type { IncomingMessage, ServerResponse } from "node:http";
-import type { GraviToKeyAcpClient } from "../acp/client.js";
+import { AcpUpstreamError, type GraviToKeyAcpClient } from "../acp/client.js";
 import type { ApiKeyRecord, ApiKeyStore } from "./keyStore.js";
 import { listOpenAiModels, ModelNotFoundError, resolveAcpModelId } from "./modelResolver.js";
 import {
@@ -125,6 +125,11 @@ function createAbortControllerForRequest(req: IncomingMessage, res: ServerRespon
       res.off("close", onResClose);
     },
   };
+}
+
+function getUpstreamErrorStatus(err: unknown): number {
+  if (err instanceof AcpUpstreamError) return err.statusCode;
+  return 500;
 }
 
 function getBodyErrorStatus(err: unknown): number {
@@ -471,8 +476,9 @@ async function handleChatCompletions(
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
       const aborted = controller.signal.aborted;
+      const errStatus = aborted ? 499 : getUpstreamErrorStatus(err);
       if (!aborted) {
-        writeSse(res, { error: { message: msg, type: "api_error" } });
+        writeSse(res, { error: { message: msg, type: errStatus === 403 ? "permission_error" : "api_error" } });
         writeSse(res, "[DONE]");
       }
       endStreamSafely(res);
@@ -483,7 +489,7 @@ async function handleChatCompletions(
         requestedModel,
         resolvedModel,
         stream: true,
-        status: aborted ? 499 : 500,
+        status: errStatus,
         durationMs: Date.now() - startedAt,
         inputTokens: 0,
         outputTokens: 0,
@@ -563,8 +569,9 @@ async function handleChatCompletions(
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const aborted = controller.signal.aborted;
+    const errStatus = aborted ? 499 : getUpstreamErrorStatus(err);
     if (!aborted && !res.writableEnded && !res.destroyed) {
-      sendOpenAiError(res, 500, msg, "api_error");
+      sendOpenAiError(res, errStatus, msg, errStatus === 403 ? "permission_error" : "api_error");
     }
     deps.keyStore.recordRequest(keyId, {
       endpoint: "/v1/chat/completions",
@@ -572,7 +579,7 @@ async function handleChatCompletions(
       requestedModel,
       resolvedModel,
       stream: false,
-      status: aborted ? 499 : 500,
+      status: errStatus,
       durationMs: Date.now() - startedAt,
       inputTokens: 0,
       outputTokens: 0,
@@ -764,8 +771,9 @@ async function handleOpenAiResponses(
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const aborted = controller.signal.aborted;
+    const errStatus = aborted ? 499 : getUpstreamErrorStatus(err);
     if (!aborted && !res.writableEnded && !res.destroyed) {
-      sendOpenAiError(res, 500, msg, "api_error");
+      sendOpenAiError(res, errStatus, msg, errStatus === 403 ? "permission_error" : "api_error");
     }
     deps.keyStore.recordRequest(keyId, {
       endpoint: "/v1/responses",
@@ -773,7 +781,7 @@ async function handleOpenAiResponses(
       requestedModel,
       resolvedModel,
       stream: false,
-      status: aborted ? 499 : 500,
+      status: errStatus,
       durationMs: Date.now() - startedAt,
       inputTokens: 0,
       outputTokens: 0,
@@ -1109,8 +1117,9 @@ async function handleAnthropicMessages(
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     const aborted = controller.signal.aborted;
+    const errStatus = aborted ? 499 : getUpstreamErrorStatus(err);
     if (!aborted && !res.writableEnded && !res.destroyed) {
-      sendAnthropicError(res, 500, msg, "api_error");
+      sendAnthropicError(res, errStatus, msg, errStatus === 403 ? "permission_error" : "api_error");
     }
     deps.keyStore.recordRequest(keyId, {
       endpoint: "/v1/messages",
@@ -1118,7 +1127,7 @@ async function handleAnthropicMessages(
       requestedModel,
       resolvedModel,
       stream: false,
-      status: aborted ? 499 : 500,
+      status: errStatus,
       durationMs: Date.now() - startedAt,
       inputTokens: 0,
       outputTokens: 0,

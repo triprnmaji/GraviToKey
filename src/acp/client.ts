@@ -46,6 +46,16 @@ export class AcpRpcError extends Error {
   }
 }
 
+export class AcpUpstreamError extends Error {
+  readonly statusCode: number;
+
+  constructor(statusCode: number, message: string) {
+    super(message);
+    this.name = "AcpUpstreamError";
+    this.statusCode = statusCode;
+  }
+}
+
 export class GraviToKeyAcpClient extends EventEmitter {
   private child: ChildProcessWithoutNullStreams | null = null;
   private browserShim: BrowserShimHandle | null = null;
@@ -545,6 +555,14 @@ export class GraviToKeyAcpClient extends EventEmitter {
         stopReason?: string;
         usage?: Partial<AcpPromptUsage>;
       };
+
+      const hasUsage = Boolean(promptResult?.usage && typeof promptResult.usage.totalTokens === "number");
+      if (!hasUsage && /^⚠\s*Verification Required\b/i.test(text.trim())) {
+        throw new AcpUpstreamError(
+          403,
+          "Upstream Antigravity account requires verification (Verification Required). Complete verification in your Google/Antigravity session.",
+        );
+      }
 
       const usage: AcpPromptUsage = {
         inputTokens: promptResult?.usage?.inputTokens ?? 0,
