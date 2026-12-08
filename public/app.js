@@ -535,6 +535,10 @@ function renderSnapshot(snapshot) {
   const connected = snapshot.processStatus === "connected";
   els.loginGoogleBtn.disabled = agyMissing || agyInstalling || isAuthenticating || snapshot.processStatus === "starting";
   els.loginEnterpriseBtn.disabled = agyMissing || agyInstalling || isAuthenticating || snapshot.processStatus === "starting";
+  els.toggleApikeyBtn.disabled = agyMissing || agyInstalling || isAuthenticating;
+  if (agyMissing || agyInstalling) {
+    els.apikeyForm.classList.add("hidden");
+  }
   els.checkAuthBtn.disabled = !connected || isAuthenticating;
   els.testSessionBtn.disabled = !connected || isAuthenticating;
   els.logoutBtn.disabled = !connected || isAuthenticating;
@@ -829,6 +833,12 @@ els.apikeyForm.addEventListener("submit", async (event) => {
 
 // Settings modal
 els.toggleSettingsBtn.addEventListener("click", () => {
+  if (currentSnapshot?.config) {
+    els.cfgBinary.value = currentSnapshot.config.binaryPath || "agy";
+    els.cfgCwd.value = currentSnapshot.config.cwd || "";
+    els.cfgGeminiDir.value = currentSnapshot.config.geminiDir || "";
+    els.cfgAppDataDir.value = currentSnapshot.config.appDataDir || "";
+  }
   els.settingsModal.classList.remove("hidden");
 });
 

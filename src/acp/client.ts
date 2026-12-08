@@ -176,6 +176,9 @@ export class GraviToKeyAcpClient extends EventEmitter {
       env,
       stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
+      ...(process.platform === "win32" && /\.(cmd|bat)$/i.test(resolvedBinary.resolvedPath)
+        ? { shell: true }
+        : {}),
     });
 
     this.child = child;
@@ -397,6 +400,7 @@ export class GraviToKeyAcpClient extends EventEmitter {
                 "agy.exe",
               ),
               path.join(os.homedir(), ".local", "bin", "agy.exe"),
+              path.join(os.homedir(), ".antigravity", "bin", "agy.exe"),
             ]
           : [
               path.join(os.homedir(), ".local", "bin", "agy"),
