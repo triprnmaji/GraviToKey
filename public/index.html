@@ -1,0 +1,444 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>GraviToKey — Browser OAuth &amp; ACP Gateway</title>
+    <meta
+      name="description"
+      content="GraviToKey — Connect and authenticate Antigravity ACP (agy acp) via browser OAuth, inspect live JSON-RPC 2.0 stdio streams, and verify active AI coding sessions."
+    />
+    <meta
+      name="keywords"
+      content="GraviToKey, Antigravity, ACP, Agent Client Protocol, agy, Google OAuth, Browser OAuth, JSON-RPC, AI Agent"
+    />
+    <meta name="author" content="GraviToKey" />
+    <meta name="robots" content="index, follow" />
+    <meta name="theme-color" content="#f8f4ea" />
+    <meta name="color-scheme" content="light" />
+
+    <!-- Open Graph -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="GraviToKey" />
+    <meta property="og:title" content="GraviToKey — Browser OAuth &amp; ACP Gateway" />
+    <meta
+      property="og:description"
+      content="GraviToKey — Authenticate Antigravity ACP over stdio with browser OAuth and inspect live JSON-RPC 2.0 traffic."
+    />
+    <meta property="og:locale" content="en_US" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="GraviToKey — Browser OAuth &amp; ACP Gateway" />
+    <meta
+      name="twitter:description"
+      content="GraviToKey — Authenticate Antigravity ACP over stdio with browser OAuth and inspect live JSON-RPC 2.0 traffic."
+    />
+
+    <!-- Favicon -->
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="shortcut icon" href="/favicon.svg" />
+    <link rel="apple-touch-icon" href="/favicon.svg" />
+
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="bg-dots" aria-hidden="true"></div>
+    <div class="floating-shapes" aria-hidden="true">
+      <div class="blob blob-1"></div>
+      <div class="blob blob-2"></div>
+      <div class="blob blob-3"></div>
+    </div>
+
+    <div class="shell">
+      <header class="topbar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">
+            <svg width="20" height="20" viewBox="0 0 64 64" fill="none">
+              <rect x="8" y="16" width="48" height="32" rx="16" fill="#4d7cfe" stroke="#1c192b" stroke-width="4" />
+              <circle cx="24" cy="32" r="4.5" fill="#fffdf8" />
+              <circle cx="40" cy="32" r="4.5" fill="#fffdf8" />
+              <path d="M27 40c3 3 7 3 10 0" stroke="#fffdf8" stroke-width="3.5" stroke-linecap="round" />
+            </svg>
+          </div>
+          <span class="brand-name">GraviToKey</span>
+          <span class="brand-tag">ACP</span>
+        </div>
+
+        <div class="topbar-actions">
+          <div id="process-pill" class="pill pill-neutral" title="ACP process status">
+            <span class="pill-dot"></span>
+            <span id="process-pill-text">Connecting</span>
+          </div>
+
+          <button id="toggle-inspector-btn" type="button" class="icon-btn" title="Toggle ACP Wire Inspector">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+              <path d="M4 17l6-6-6-6" />
+              <path d="M12 19h8" />
+            </svg>
+            <span>Logs</span>
+            <span id="wire-count-badge" class="count-badge">0</span>
+          </button>
+
+          <button id="toggle-settings-btn" type="button" class="icon-btn" title="ACP Settings">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="12" cy="12" r="3" />
+              <path
+                d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"
+              />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="stage">
+        <div class="stage-grid">
+        <div class="card hero-card">
+          <div class="hero-top">
+            <div class="hero-status-row">
+              <span id="auth-pill" class="pill pill-neutral">
+                <span class="pill-dot"></span>
+                <span id="auth-pill-text">Checking</span>
+              </span>
+              <span id="tier-badge" class="tier-pill hidden"></span>
+            </div>
+
+            <div class="hero-header-flex">
+              <div class="mascot-badge" aria-hidden="true">
+                <svg width="44" height="44" viewBox="0 0 64 64" fill="none">
+                  <!-- Antenna -->
+                  <line x1="32" y1="15" x2="32" y2="7" stroke="#1c192b" stroke-width="3.2" stroke-linecap="round" />
+                  <circle cx="32" cy="6" r="4" fill="#ff6b6b" stroke="#1c192b" stroke-width="2.5" />
+                  <!-- Head -->
+                  <rect x="10" y="15" width="44" height="34" rx="15" fill="#ffca3a" stroke="#1c192b" stroke-width="3.2" />
+                  <!-- Visor -->
+                  <rect x="16" y="22" width="32" height="19" rx="9.5" fill="#4d7cfe" stroke="#1c192b" stroke-width="2.8" />
+                  <!-- Eyes -->
+                  <circle cx="26" cy="31" r="3.4" fill="#fffdf8" />
+                  <circle cx="38" cy="31" r="3.4" fill="#fffdf8" />
+                  <!-- Cheeks -->
+                  <circle cx="19.5" cy="34.5" r="2.2" fill="#ff9ebb" opacity="0.85" />
+                  <circle cx="44.5" cy="34.5" r="2.2" fill="#ff9ebb" opacity="0.85" />
+                  <!-- Smile -->
+                  <path d="M28.5 35.5c2 2.2 5 2.2 7 0" stroke="#fffdf8" stroke-width="2.4" stroke-linecap="round" />
+                  <!-- Little thruster flame -->
+                  <path d="M26 50l6 8 6-8" fill="#ff9f43" stroke="#1c192b" stroke-width="2.4" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <div>
+                <h1 id="hero-title" class="hero-title">GraviToKey</h1>
+                <p id="agent-meta" class="hero-subtitle">Connecting to local agy acp server...</p>
+              </div>
+            </div>
+          </div>
+
+          <div id="error-banner" class="banner banner-error hidden"></div>
+
+          <!-- Waiting for browser OAuth -->
+          <div id="oauth-waiting-box" class="banner banner-info hidden">
+            <div class="waiting-row">
+              <div class="spinner"></div>
+              <div class="waiting-copy">
+                <div class="waiting-title">Finish sign-in in your browser!</div>
+                <div class="waiting-desc">
+                  Google OAuth opened in a browser tab. This card updates automatically once verified.
+                </div>
+              </div>
+              <button id="cancel-oauth-btn" type="button" class="btn-mini">Cancel</button>
+            </div>
+            <div id="oauth-url-box" class="oauth-url-box hidden">
+              <a id="oauth-url-link" href="#" target="_blank" rel="noopener noreferrer" class="oauth-link"></a>
+              <button id="copy-oauth-btn" type="button" class="btn-mini">Copy</button>
+            </div>
+          </div>
+
+          <!-- Primary Auth CTA -->
+          <div class="cta-stack">
+            <button id="login-google-btn" type="button" class="btn-primary">
+              <span class="btn-primary-left">
+                <span class="google-badge" aria-hidden="true">
+                  <svg width="16" height="16" viewBox="0 0 24 24">
+                    <path
+                      fill="#4285F4"
+                      d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17Z"
+                    />
+                    <path
+                      fill="#34A853"
+                      d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24Z"
+                    />
+                    <path
+                      fill="#FBBC05"
+                      d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14Z"
+                    />
+                    <path
+                      fill="#EA4335"
+                      d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96Z"
+                    />
+                  </svg>
+                </span>
+                <span id="login-google-label">Continue with Google</span>
+              </span>
+              <span class="btn-primary-tag">OAUTH</span>
+            </button>
+
+            <div class="sub-actions">
+              <button
+                id="login-enterprise-btn"
+                type="button"
+                class="btn-subtle"
+                title="Requires a Gemini Enterprise license (gcp.project & gcp.location)"
+              >
+                Enterprise (GCP)
+              </button>
+              <button id="toggle-apikey-btn" type="button" class="btn-subtle">
+                API Key
+              </button>
+              <button id="check-auth-btn" type="button" class="btn-subtle">
+                Refresh
+              </button>
+            </div>
+          </div>
+
+          <!-- Inline API Key form -->
+          <form id="apikey-form" class="inline-panel hidden">
+            <div class="inline-panel-row">
+              <input
+                id="api-key-input"
+                type="password"
+                placeholder="Paste Gemini API key (AIza...)"
+                autocomplete="off"
+              />
+              <button type="submit" class="btn-secondary">Auth</button>
+            </div>
+          </form>
+
+          <!-- Authenticated Session Summary -->
+          <div id="session-card" class="session-section hidden">
+            <div class="section-divider"></div>
+
+            <div class="session-header">
+              <div>
+                <div class="section-label">Active Model</div>
+                <div id="current-model" class="session-model">—</div>
+              </div>
+              <div class="session-right">
+                <button id="test-session-btn" type="button" class="btn-mini">New Probe</button>
+                <button id="logout-btn" type="button" class="btn-mini btn-mini-danger">Logout</button>
+              </div>
+            </div>
+
+            <div class="meta-strip">
+              <div class="meta-chip">
+                <span class="meta-k">Session ID</span>
+                <span id="session-id-badge" class="meta-v mono">—</span>
+              </div>
+              <div class="meta-chip">
+                <span class="meta-k">Quota Tier</span>
+                <span id="tier-detail" class="meta-v">—</span>
+              </div>
+            </div>
+
+            <div class="chips-group">
+              <label class="select-field">
+                <span class="section-label">Switch Model</span>
+                <select id="model-select" class="cartoon-select"></select>
+              </label>
+
+              <div id="thought-row" class="pill-group-row hidden">
+                <span class="section-label">Thinking</span>
+                <div id="thought-list" class="chips-row"></div>
+              </div>
+
+              <div class="pill-group-row">
+                <span class="section-label">Mode</span>
+                <div id="modes-list" class="chips-row"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- API Key Gateway Card (9router-style) -->
+        <section class="card gateway-card" aria-label="API Key Gateway">
+          <div class="gateway-top">
+            <div class="hero-status-row">
+              <span id="gateway-pill" class="pill pill-neutral">
+                <span class="pill-dot"></span>
+                <span id="gateway-pill-text">Waiting</span>
+              </span>
+              <div class="gateway-stats">
+                <span id="gateway-req-stat" class="stat-pill">0 reqs</span>
+                <span id="gateway-tok-stat" class="stat-pill">0 tok</span>
+              </div>
+            </div>
+            <h2 class="gateway-title">API Key Gateway</h2>
+            <p class="gateway-subtitle">
+              Use your Antigravity OAuth quota as an OpenAI &amp; Anthropic-compatible API key.
+            </p>
+          </div>
+
+          <!-- Base URLs -->
+          <div class="endpoint-stack">
+            <div class="endpoint-row">
+              <span class="endpoint-label">OpenAI Base URL</span>
+              <div class="endpoint-val-wrap">
+                <code id="openai-base-url" class="endpoint-code">http://127.0.0.1:4310/v1</code>
+                <button id="copy-openai-url-btn" type="button" class="btn-mini">Copy</button>
+              </div>
+            </div>
+            <div class="endpoint-row">
+              <span class="endpoint-label">Anthropic / Claude Code URL</span>
+              <div class="endpoint-val-wrap">
+                <code id="anthropic-base-url" class="endpoint-code">http://127.0.0.1:4310</code>
+                <button id="copy-anthropic-url-btn" type="button" class="btn-mini">Copy</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- API Keys List + Creator -->
+          <div class="gateway-section">
+            <div class="gateway-section-head">
+              <span class="section-label">API Keys</span>
+              <form id="create-key-form" class="key-create-form">
+                <input
+                  id="new-key-name"
+                  type="text"
+                  placeholder="Key label (e.g. Cursor)"
+                  autocomplete="off"
+                />
+                <button type="submit" class="btn-mini btn-mini-accent">+ New Key</button>
+              </form>
+            </div>
+            <div id="api-keys-list" class="api-keys-list"></div>
+          </div>
+
+          <!-- Gateway Toggles -->
+          <div class="gateway-toggles">
+            <label class="toggle-chip" title="Require a gtk-... API key on /v1/* requests">
+              <input id="toggle-require-key" type="checkbox" checked />
+              <span>Require API Key</span>
+            </label>
+            <label class="toggle-chip" title="Map unknown model names like gpt-4o to your active model">
+              <input id="toggle-fallback-model" type="checkbox" checked />
+              <span>Auto-fallback unknown models</span>
+            </label>
+          </div>
+
+          <!-- Quick Integration Snippets -->
+          <div class="gateway-section">
+            <div class="gateway-section-head">
+              <span class="section-label">Quick Connect</span>
+              <div class="filter-tabs" role="tablist" aria-label="Integration examples">
+                <button type="button" class="snippet-tab active" data-snippet="curl">cURL</button>
+                <button type="button" class="snippet-tab" data-snippet="openai">OpenAI SDK</button>
+                <button type="button" class="snippet-tab" data-snippet="claude">Claude Code</button>
+                <button type="button" class="snippet-tab" data-snippet="tools">Cursor / Cline</button>
+              </div>
+            </div>
+            <div class="snippet-box">
+              <pre id="snippet-code" class="snippet-pre"></pre>
+              <button id="copy-snippet-btn" type="button" class="btn-mini snippet-copy-btn">Copy</button>
+            </div>
+          </div>
+
+          <!-- Recent API Requests -->
+          <div class="gateway-section">
+            <div class="gateway-section-head">
+              <span class="section-label">Recent API Requests</span>
+              <button id="clear-api-logs-btn" type="button" class="btn-mini">Clear</button>
+            </div>
+            <div id="api-logs-list" class="api-logs-list">
+              <div class="empty-api-logs">No API requests yet. Call /v1/chat/completions or /v1/messages to test!</div>
+            </div>
+          </div>
+        </section>
+        </div>
+      </main>
+
+      <footer class="footer-note">
+        <span>GraviToKey · Browser OAuth</span>
+        <span id="pid-label"></span>
+      </footer>
+    </div>
+
+    <!-- Settings Modal -->
+    <div id="settings-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <div class="modal-header-left">
+            <span class="modal-badge" aria-hidden="true">⚙</span>
+            <div>
+              <h2 id="settings-title" class="modal-title">ACP Process Settings</h2>
+              <p class="modal-subtitle">Binary path, workspace &amp; profile isolation</p>
+            </div>
+          </div>
+          <button id="close-settings-btn" type="button" class="icon-btn modal-close-btn" aria-label="Close settings">✕</button>
+        </div>
+
+        <form id="config-form" class="modal-body">
+          <div class="settings-group">
+            <label class="field">
+              <span class="field-label">ACP Binary</span>
+              <input id="cfg-binary" type="text" placeholder="agy" />
+            </label>
+
+            <label class="field">
+              <span class="field-label">Working Directory</span>
+              <input id="cfg-cwd" type="text" placeholder="C:\path\to\workspace" />
+            </label>
+          </div>
+
+          <div class="settings-box">
+            <div class="settings-box-head">
+              <span class="settings-box-title">Profile Isolation</span>
+              <span class="settings-box-hint">Optional</span>
+            </div>
+            <div class="field-grid">
+              <label class="field">
+                <span class="field-label">Gemini Dir</span>
+                <input id="cfg-gemini-dir" type="text" placeholder=".gemini" />
+              </label>
+              <label class="field">
+                <span class="field-label">App Data Dir</span>
+                <input id="cfg-app-data-dir" type="text" placeholder="antigravity-cli" />
+              </label>
+            </div>
+          </div>
+
+          <div class="modal-footer">
+            <button id="stop-acp-btn" type="button" class="btn-secondary btn-danger-text">Stop ACP</button>
+            <div class="modal-footer-right">
+              <button type="submit" class="btn-secondary">Save &amp; Restart ACP</button>
+            </div>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Slide-over Wire Inspector Drawer -->
+    <aside id="inspector-drawer" class="drawer hidden" aria-label="ACP Wire Inspector">
+      <div class="drawer-header">
+        <div>
+          <div class="drawer-title">ACP Wire Inspector</div>
+          <div class="drawer-subtitle">JSON-RPC 2.0 stdio stream</div>
+        </div>
+        <div class="drawer-controls">
+          <div class="filter-tabs" role="group" aria-label="Filter logs">
+            <button type="button" class="filter-btn active" data-filter="all">All</button>
+            <button type="button" class="filter-btn" data-filter="rpc">RPC</button>
+            <button type="button" class="filter-btn" data-filter="stderr">stderr</button>
+          </div>
+          <button id="clear-wire-btn" type="button" class="btn-mini">Clear</button>
+          <button id="close-inspector-btn" type="button" class="icon-btn" aria-label="Close inspector">✕</button>
+        </div>
+      </div>
+
+      <div id="wire-list" class="wire-list">
+        <div class="empty-wire">Waiting for ACP events...</div>
+      </div>
+    </aside>
+
+    <div id="toast" class="toast hidden"></div>
+
+    <script type="module" src="/app.js"></script>
+  </body>
+</html>
