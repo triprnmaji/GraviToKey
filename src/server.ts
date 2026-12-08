@@ -304,6 +304,12 @@ const server = http.createServer(async (req, res) => {
       return;
     }
 
+    if (method === "POST" && pathname === "/api/acp/install-agy") {
+      const snapshot = await acpClient.installAgy();
+      sendJson(res, 200, { ok: true, snapshot });
+      return;
+    }
+
     if (method === "POST" && pathname === "/api/auth/check") {
       await acpClient.probeAuthStatus();
       sendJson(res, 200, { ok: true, snapshot: acpClient.getSnapshot() });

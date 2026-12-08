@@ -7,6 +7,12 @@ const els = {
   heroTitle: document.getElementById("hero-title"),
   agentMeta: document.getElementById("agent-meta"),
   errorBanner: document.getElementById("error-banner"),
+  agyInstallBox: document.getElementById("agy-install-box"),
+  installSpinner: document.getElementById("install-spinner"),
+  installTitle: document.getElementById("install-title"),
+  installCmdPreview: document.getElementById("install-cmd-preview"),
+  installAgyBtn: document.getElementById("install-agy-btn"),
+  retryAcpBtn: document.getElementById("retry-acp-btn"),
   oauthWaitingBox: document.getElementById("oauth-waiting-box"),
   oauthUrlBox: document.getElementById("oauth-url-box"),
   oauthUrlLink: document.getElementById("oauth-url-link"),
@@ -451,8 +457,18 @@ function renderSnapshot(snapshot) {
 
   const isAuthed = snapshot.authStatus === "authenticated";
   const isAuthenticating = snapshot.authStatus === "authenticating";
+  const agyMissing = snapshot.agyInstalled === false;
+  const agyInstalling = snapshot.agyInstalling === true;
 
-  if (isAuthed) {
+  if (agyInstalling) {
+    setPill(els.authPill, els.authPillText, "warning", "Installing agy");
+    els.heroTitle.textContent = "Installing Antigravity CLI";
+    els.agentMeta.textContent = "Downloading and setting up agy CLI in the background...";
+  } else if (agyMissing) {
+    setPill(els.authPill, els.authPillText, "warning", "Setup Required");
+    els.heroTitle.textContent = "Install Antigravity CLI";
+    els.agentMeta.textContent = "Install agy in one click to connect ACP and unlock API keys.";
+  } else if (isAuthed) {
     setPill(els.authPill, els.authPillText, "success", "Authenticated");
     els.heroTitle.textContent = "Connected to GraviToKey";
     els.agentMeta.textContent = info
@@ -494,6 +510,19 @@ function renderSnapshot(snapshot) {
     els.errorBanner.classList.add("hidden");
   }
 
+  els.agyInstallBox.classList.toggle("hidden", !agyMissing && !agyInstalling);
+  els.installSpinner.classList.toggle("hidden", !agyInstalling);
+  els.installTitle.textContent = agyInstalling
+    ? "Installing Antigravity CLI..."
+    : "Antigravity CLI (agy) not detected";
+  els.installCmdPreview.textContent =
+    snapshot.platform === "win32"
+      ? "irm https://antigravity.google/cli/install.ps1 | iex"
+      : "curl -fsSL https://antigravity.google/cli/install.sh | bash";
+  els.installAgyBtn.disabled = agyInstalling;
+  els.retryAcpBtn.disabled = agyInstalling;
+  els.installAgyBtn.textContent = agyInstalling ? "Installing agy..." : "Install Antigravity (agy)";
+
   els.oauthWaitingBox.classList.toggle("hidden", !isAuthenticating);
   if (isAuthenticating && snapshot.oauthUrl) {
     els.oauthUrlLink.href = snapshot.oauthUrl;
@@ -504,8 +533,8 @@ function renderSnapshot(snapshot) {
   }
 
   const connected = snapshot.processStatus === "connected";
-  els.loginGoogleBtn.disabled = isAuthenticating || snapshot.processStatus === "starting";
-  els.loginEnterpriseBtn.disabled = isAuthenticating || snapshot.processStatus === "starting";
+  els.loginGoogleBtn.disabled = agyMissing || agyInstalling || isAuthenticating || snapshot.processStatus === "starting";
+  els.loginEnterpriseBtn.disabled = agyMissing || agyInstalling || isAuthenticating || snapshot.processStatus === "starting";
   els.checkAuthBtn.disabled = !connected || isAuthenticating;
   els.testSessionBtn.disabled = !connected || isAuthenticating;
   els.logoutBtn.disabled = !connected || isAuthenticating;
@@ -695,6 +724,24 @@ els.modelSelect.addEventListener("change", (event) => {
 });
 
 // Actions
+els.installAgyBtn.addEventListener("click", async () => {
+  try {
+    await postJson("/api/acp/install-agy", {});
+    showToast("Antigravity CLI (agy) installed!");
+  } catch (err) {
+    showClientError(err);
+  }
+});
+
+els.retryAcpBtn.addEventListener("click", async () => {
+  try {
+    await postJson("/api/acp/start", {});
+    showToast("ACP connection checked");
+  } catch (err) {
+    showClientError(err);
+  }
+});
+
 els.loginGoogleBtn.addEventListener("click", async () => {
   try {
     await postJson("/api/auth/login", { methodId: "oauth-personal" });

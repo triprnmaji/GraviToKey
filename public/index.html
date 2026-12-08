@@ -134,6 +134,28 @@
 
           <div id="error-banner" class="banner banner-error hidden"></div>
 
+          <!-- Missing agy CLI installer box -->
+          <div id="agy-install-box" class="banner banner-warning hidden">
+            <div class="waiting-row">
+              <div id="install-spinner" class="spinner hidden"></div>
+              <div class="waiting-copy">
+                <div id="install-title" class="waiting-title">Antigravity CLI (agy) not detected</div>
+                <div id="install-desc" class="waiting-desc">
+                  Install the official <code>agy</code> CLI in one click to enable Google OAuth and API keys.
+                </div>
+                <div class="install-cmd-row">
+                  <code id="install-cmd-preview" class="install-cmd-code">irm https://antigravity.google/cli/install.ps1 | iex</code>
+                </div>
+              </div>
+            </div>
+            <div class="install-actions">
+              <button id="install-agy-btn" type="button" class="btn-secondary">
+                Install Antigravity (agy)
+              </button>
+              <button id="retry-acp-btn" type="button" class="btn-mini">Retry Connect</button>
+            </div>
+          </div>
+
           <!-- Waiting for browser OAuth -->
           <div id="oauth-waiting-box" class="banner banner-info hidden">
             <div class="waiting-row">

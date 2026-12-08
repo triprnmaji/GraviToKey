@@ -134,6 +134,9 @@ export interface AcpConfig {
 export interface AcpClientSnapshot {
   processStatus: ProcessStatus;
   authStatus: AuthStatus;
+  agyInstalled: boolean;
+  agyInstalling: boolean;
+  platform: NodeJS.Platform;
   config: AcpConfig;
   pid: number | null;
   lastError: string | null;

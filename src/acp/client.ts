@@ -69,6 +69,8 @@ export class GraviToKeyAcpClient extends EventEmitter {
 
   private processStatus: ProcessStatus = "stopped";
   private authStatus: AuthStatus = "unknown";
+  private agyInstalled = true;
+  private agyInstalling = false;
   private config: AcpConfig;
   private lastError: string | null = null;
   private oauthUrl: string | null = null;
@@ -82,12 +84,16 @@ export class GraviToKeyAcpClient extends EventEmitter {
     super();
     this.config = { ...initialConfig };
     this.oauthCallbackUrl = oauthCallbackUrl;
+    this.agyInstalled = this.resolveAgyBinary(this.config.binaryPath).found;
   }
 
   getSnapshot(): AcpClientSnapshot {
     return {
       processStatus: this.processStatus,
       authStatus: this.authStatus,
+      agyInstalled: this.agyInstalled,
+      agyInstalling: this.agyInstalling,
+      platform: process.platform,
       config: { ...this.config },
       pid: this.child?.pid ?? null,
       lastError: this.lastError,
@@ -134,6 +140,24 @@ export class GraviToKeyAcpClient extends EventEmitter {
     this.initializeResult = null;
     this.tier = null;
     this.lastSession = null;
+
+    const resolvedBinary = this.resolveAgyBinary(this.config.binaryPath);
+    if (!resolvedBinary.found) {
+      this.agyInstalled = false;
+      this.processStatus = "stopped";
+      this.authStatus = "unauthenticated";
+      this.lastError =
+        this.config.binaryPath === "agy" || this.config.binaryPath === "agy.exe"
+          ? null
+          : `ACP binary "${this.config.binaryPath}" was not found.`;
+      this.addWire("system", `ACP binary "${this.config.binaryPath}" not found`, {
+        binaryPath: this.config.binaryPath,
+      });
+      this.emitState();
+      return this.getSnapshot();
+    }
+
+    this.agyInstalled = true;
     this.emitState();
 
     this.browserShim = createBrowserShim(this.oauthCallbackUrl);
@@ -141,13 +165,13 @@ export class GraviToKeyAcpClient extends EventEmitter {
     const env = this.buildChildEnv(this.browserShim.browserEnvValue);
     const args = this.buildCliArgs();
 
-    this.addWire("system", `Spawning ${this.config.binaryPath} ${args.join(" ")}`, {
-      binaryPath: this.config.binaryPath,
+    this.addWire("system", `Spawning ${resolvedBinary.resolvedPath} ${args.join(" ")}`, {
+      binaryPath: resolvedBinary.resolvedPath,
       args,
       cwd: this.config.cwd,
     });
 
-    const child = spawn(this.config.binaryPath, args, {
+    const child = spawn(resolvedBinary.resolvedPath, args, {
       cwd: this.config.cwd,
       env,
       stdio: ["pipe", "pipe", "pipe"],
@@ -173,6 +197,9 @@ export class GraviToKeyAcpClient extends EventEmitter {
 
     child.on("error", (err) => {
       if (this.child !== child) return;
+      if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+        this.agyInstalled = false;
+      }
       this.lastError = `Failed to launch "${this.config.binaryPath}": ${err.message}`;
       this.processStatus = "error";
       this.rejectAllPending(new Error(this.lastError));
@@ -231,6 +258,167 @@ export class GraviToKeyAcpClient extends EventEmitter {
     }
   }
 
+  async installAgy(): Promise<AcpClientSnapshot> {
+    if (this.agyInstalling) {
+      throw new Error("Antigravity CLI installation is already in progress");
+    }
+
+    if (this.child) {
+      await this.stop();
+    }
+
+    this.agyInstalling = true;
+    this.lastError = null;
+    this.emitState();
+
+    const isWindows = process.platform === "win32";
+    const cmd = isWindows ? "powershell.exe" : "bash";
+    const args = isWindows
+      ? [
+          "-NoProfile",
+          "-NonInteractive",
+          "-ExecutionPolicy",
+          "Bypass",
+          "-Command",
+          "irm https://antigravity.google/cli/install.ps1 | iex",
+        ]
+      : ["-lc", "curl -fsSL https://antigravity.google/cli/install.sh | bash"];
+
+    this.addWire("system", "Installing Antigravity CLI (agy)...", { cmd, args });
+
+    try {
+      await new Promise<void>((resolve, reject) => {
+        const installer = spawn(cmd, args, {
+          env: { ...process.env },
+          stdio: ["ignore", "pipe", "pipe"],
+          windowsHide: true,
+        });
+
+        let errorTail = "";
+        const timer = setTimeout(() => {
+          installer.kill();
+          reject(new Error("Antigravity CLI installation timed out after 3 minutes"));
+        }, 3 * 60_000);
+
+        const handleData = (source: "stdout" | "stderr", chunk: Buffer | string) => {
+          const text = chunk.toString();
+          for (const line of text.split(/\r?\n/)) {
+            const trimmed = line.trim();
+            if (!trimmed) continue;
+            this.addWire("system", `[install:${source}] ${trimmed}`, { line: trimmed });
+            if (source === "stderr") {
+              errorTail = `${errorTail}\n${trimmed}`.slice(-1000);
+            }
+          }
+        };
+
+        installer.stdout.on("data", (d) => handleData("stdout", d));
+        installer.stderr.on("data", (d) => handleData("stderr", d));
+
+        installer.on("error", (err) => {
+          clearTimeout(timer);
+          reject(err);
+        });
+
+        installer.on("close", (code) => {
+          clearTimeout(timer);
+          if (code === 0) {
+            resolve();
+          } else {
+            reject(
+              new Error(
+                `Installer exited with code ${code ?? "null"}${errorTail.trim() ? `: ${errorTail.trim()}` : ""}`,
+              ),
+            );
+          }
+        });
+      });
+
+      const resolved = this.resolveAgyBinary("agy");
+      if (!resolved.found) {
+        throw new Error(
+          "Installer finished, but agy binary was not detected yet. Restart GraviToKey or set ACP Binary path in Settings.",
+        );
+      }
+
+      this.config.binaryPath = "agy";
+      this.agyInstalled = true;
+      this.agyInstalling = false;
+      this.emitState();
+
+      return await this.start();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      this.agyInstalling = false;
+      this.lastError = `Failed to install agy: ${msg}`;
+      this.emitState();
+      throw err;
+    }
+  }
+
+  private resolveAgyBinary(configuredPath: string): { found: boolean; resolvedPath: string } {
+    const raw = (configuredPath || "agy").trim();
+    if (!raw) return { found: false, resolvedPath: "agy" };
+
+    // Explicit path
+    if (raw.includes("/") || raw.includes("\\")) {
+      return { found: fs.existsSync(raw) && fs.statSync(raw).isFile(), resolvedPath: raw };
+    }
+
+    // Search PATH
+    const pathEntries = (process.env.PATH || "").split(path.delimiter).filter(Boolean);
+    const candidates =
+      process.platform === "win32" && !/\.(exe|cmd|bat)$/i.test(raw)
+        ? [`${raw}.exe`, `${raw}.cmd`, raw]
+        : [raw];
+
+    for (const dir of pathEntries) {
+      for (const name of candidates) {
+        const full = path.join(dir, name);
+        try {
+          if (fs.existsSync(full) && fs.statSync(full).isFile()) {
+            return { found: true, resolvedPath: full };
+          }
+        } catch {
+          // Ignore unreadable PATH entries
+        }
+      }
+    }
+
+    // Search default agy installation directories (helpful right after install before shell PATH refreshes)
+    if (raw === "agy" || raw === "agy.exe") {
+      const knownPaths =
+        process.platform === "win32"
+          ? [
+              path.join(
+                process.env.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local"),
+                "agy",
+                "bin",
+                "agy.exe",
+              ),
+              path.join(os.homedir(), ".local", "bin", "agy.exe"),
+            ]
+          : [
+              path.join(os.homedir(), ".local", "bin", "agy"),
+              path.join(os.homedir(), ".agy", "bin", "agy"),
+              "/usr/local/bin/agy",
+              "/opt/homebrew/bin/agy",
+            ];
+
+      for (const candidate of knownPaths) {
+        try {
+          if (fs.existsSync(candidate) && fs.statSync(candidate).isFile()) {
+            return { found: true, resolvedPath: candidate };
+          }
+        } catch {
+          // Ignore
+        }
+      }
+    }
+
+    return { found: false, resolvedPath: raw };
+  }
+
   async stop(): Promise<void> {
     const child = this.child;
     this.child = null;
@@ -286,7 +474,14 @@ export class GraviToKeyAcpClient extends EventEmitter {
     extraParams?: Record<string, unknown>,
   ): Promise<AcpClientSnapshot> {
     if (this.processStatus !== "connected") {
-      await this.start();
+      const snap = await this.start();
+      if (snap.processStatus !== "connected") {
+        throw new Error(
+          this.agyInstalled
+            ? "ACP server is not connected."
+            : "Antigravity CLI (agy) is not installed. Click Install Antigravity first.",
+        );
+      }
     }
 
     this.authStatus = "authenticating";
