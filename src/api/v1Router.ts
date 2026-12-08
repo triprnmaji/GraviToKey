@@ -134,13 +134,35 @@ function getBodyErrorStatus(err: unknown): number {
   return 400;
 }
 
+function normalizeV1Pathname(rawPathname: string): string | null {
+  const clean = rawPathname.length > 1 ? rawPathname.replace(/\/+$/, "") : rawPathname;
+  if (clean.startsWith("/v1/v1/")) {
+    return `/v1/${clean.slice("/v1/v1/".length)}`;
+  }
+  if (clean === "/v1" || clean.startsWith("/v1/")) {
+    return clean;
+  }
+  if (
+    clean === "/models" ||
+    clean.startsWith("/models/") ||
+    clean === "/chat/completions" ||
+    clean === "/responses" ||
+    clean === "/messages" ||
+    clean === "/messages/count_tokens"
+  ) {
+    return `/v1${clean}`;
+  }
+  return null;
+}
+
 export async function handleV1Request(
   req: IncomingMessage,
   res: ServerResponse,
-  pathname: string,
+  rawPathname: string,
   deps: V1RouterDeps,
 ): Promise<boolean> {
-  if (!pathname.startsWith("/v1/") && pathname !== "/v1") {
+  const pathname = normalizeV1Pathname(rawPathname);
+  if (!pathname) {
     return false;
   }
 
@@ -178,36 +200,7 @@ export async function handleV1Request(
   const keyLabel = matchedKey?.name ?? (settings.requireApiKey ? "unknown" : "public-mode");
   const keyId = matchedKey?.id ?? null;
 
-  // GET /v1/models
-  if (method === "GET" && pathname === "/v1/models") {
-    try {
-      const snapshot = deps.acpClient.getSnapshot();
-      if (snapshot.processStatus === "connected" && snapshot.authStatus === "authenticated" && !snapshot.lastSession) {
-        await deps.acpClient.ensureAuthenticatedSession();
-      }
-      const models = listOpenAiModels(deps.acpClient);
-      sendJson(res, 200, { object: "list", data: models });
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      sendErr(res, 503, msg, "api_error");
-    }
-    return true;
-  }
-
-  // GET /v1/models/:id
-  if (method === "GET" && pathname.startsWith("/v1/models/")) {
-    const requestedId = decodeURIComponent(pathname.slice("/v1/models/".length));
-    const models = listOpenAiModels(deps.acpClient);
-    const found = models.find((m) => m.id === requestedId);
-    if (!found) {
-      sendOpenAiError(res, 404, `Model "${requestedId}" not found`, "invalid_request_error", "model_not_found");
-      return true;
-    }
-    sendJson(res, 200, found);
-    return true;
-  }
-
-  // Ensure ACP is connected & authenticated for inference routes
+  // Ensure ACP is connected & authenticated
   const snapshot = deps.acpClient.getSnapshot();
   if (snapshot.processStatus !== "connected") {
     sendErr(res, 503, "GraviToKey ACP server is not connected. Start it in the GraviToKey UI.", "api_error");
@@ -230,6 +223,26 @@ export async function handleV1Request(
       sendErr(res, 503, msg, "api_error");
       return true;
     }
+  }
+
+  // GET /v1/models
+  if (method === "GET" && pathname === "/v1/models") {
+    const models = listOpenAiModels(deps.acpClient);
+    sendJson(res, 200, { object: "list", data: models });
+    return true;
+  }
+
+  // GET /v1/models/:id
+  if (method === "GET" && pathname.startsWith("/v1/models/")) {
+    const requestedId = decodeURIComponent(pathname.slice("/v1/models/".length));
+    const models = listOpenAiModels(deps.acpClient);
+    const found = models.find((m) => m.id === requestedId);
+    if (!found) {
+      sendOpenAiError(res, 404, `Model "${requestedId}" not found`, "invalid_request_error", "model_not_found");
+      return true;
+    }
+    sendJson(res, 200, found);
+    return true;
   }
 
   // POST /v1/chat/completions
