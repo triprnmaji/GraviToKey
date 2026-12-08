@@ -14,16 +14,19 @@ const c = {
   muted: USE_COLOR ? "\x1b[38;2;168;164;186m" : "",
 };
 
-const BOX_WIDTH = 58;
+const MIN_BOX_WIDTH = 58;
+
+function visibleLength(text: string): number {
+  return text.replace(/\x1b\[[0-9;]*m/g, "").length;
+}
 
 function padVisible(text: string, width: number): string {
-  const plain = text.replace(/\x1b\[[0-9;]*m/g, "");
-  const gap = Math.max(0, width - plain.length);
+  const gap = Math.max(0, width - visibleLength(text));
   return `${text}${" ".repeat(gap)}`;
 }
 
-function boxLine(content: string): string {
-  return `  ${c.lavender}│${c.reset}  ${padVisible(content, BOX_WIDTH - 4)}  ${c.lavender}│${c.reset}`;
+function boxLine(content: string, boxWidth: number): string {
+  return `  ${c.lavender}│${c.reset}  ${padVisible(content, boxWidth - 4)}  ${c.lavender}│${c.reset}`;
 }
 
 export function printCartoonBanner(): void {
@@ -47,20 +50,26 @@ export function printGatewayCard(info: {
   anthropicBaseUrl: string;
   keyPreview?: string;
 }): void {
-  const top = `  ${c.lavender}╭${"─".repeat(BOX_WIDTH)}╮${c.reset}`;
-  const mid = `  ${c.lavender}├${"─".repeat(BOX_WIDTH)}┤${c.reset}`;
-  const bot = `  ${c.lavender}╰${"─".repeat(BOX_WIDTH)}╯${c.reset}`;
+  const contents = [
+    `${c.mint}●${c.reset} ${c.bold}${c.ink}GATEWAY ONLINE${c.reset}   ${c.sunny}${info.url}${c.reset}`,
+    `${c.muted}OpenAI Base URL   ${c.reset} ${c.cobalt}${info.openAiBaseUrl}${c.reset}`,
+    `${c.muted}Anthropic URL     ${c.reset} ${c.cobalt}${info.anthropicBaseUrl}${c.reset}`,
+    ...(info.keyPreview
+      ? [`${c.muted}Active API Key    ${c.reset} ${c.sunny}${info.keyPreview}${c.reset}`]
+      : []),
+    `${c.muted}Ctrl+C            ${c.reset} ${c.muted}Stop server cleanly${c.reset}`,
+  ];
+  const boxWidth = Math.max(MIN_BOX_WIDTH, ...contents.map((line) => visibleLength(line) + 4));
+
+  const top = `  ${c.lavender}╭${"─".repeat(boxWidth)}╮${c.reset}`;
+  const mid = `  ${c.lavender}├${"─".repeat(boxWidth)}┤${c.reset}`;
+  const bot = `  ${c.lavender}╰${"─".repeat(boxWidth)}╯${c.reset}`;
 
   const rows = [
     top,
-    boxLine(`${c.mint}●${c.reset} ${c.bold}${c.ink}GATEWAY ONLINE${c.reset}   ${c.sunny}${info.url}${c.reset}`),
+    boxLine(contents[0], boxWidth),
     mid,
-    boxLine(`${c.muted}OpenAI Base URL   ${c.reset} ${c.cobalt}${info.openAiBaseUrl}${c.reset}`),
-    boxLine(`${c.muted}Anthropic URL     ${c.reset} ${c.cobalt}${info.anthropicBaseUrl}${c.reset}`),
-    ...(info.keyPreview
-      ? [boxLine(`${c.muted}Active API Key    ${c.reset} ${c.sunny}${info.keyPreview}${c.reset}`)]
-      : []),
-    boxLine(`${c.muted}Ctrl+C            ${c.reset} ${c.muted}Stop server cleanly${c.reset}`),
+    ...contents.slice(1).map((line) => boxLine(line, boxWidth)),
     bot,
     "",
   ];
