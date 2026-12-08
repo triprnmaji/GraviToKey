@@ -146,11 +146,46 @@ async function sendApiJson(url, method = "POST", body = undefined) {
     headers: body !== undefined ? { "content-type": "application/json" } : {},
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-  const data = await res.json();
+  let data = {};
+  try {
+    data = await res.json();
+  } catch {
+    data = {};
+  }
   if (!res.ok) {
+    if (res.status === 404 && (url.startsWith("/api/keys") || url.startsWith("/api/gateway"))) {
+      throw new Error(
+        "Server GraviToKey lama masih berjalan di port ini. Tutup server lama lalu jalankan run.bat (atau restart server) dan refresh halaman ini.",
+      );
+    }
     throw new Error(data.error || `Request failed (${res.status})`);
   }
+  if (data.gateway) {
+    renderGateway(data.gateway);
+  }
   return data;
+}
+
+async function fetchGatewayFallback() {
+  try {
+    const res = await fetch("/api/gateway");
+    if (res.status === 404) {
+      setPill(els.gatewayPill, els.gatewayPillText, "danger", "Restart Server");
+      els.apiKeysList.innerHTML =
+        `<div class="empty-api-logs">Server lama masih berjalan di port ini. Jalankan <code>run.bat</code> untuk restart server lalu refresh browser.</div>`;
+      return;
+    }
+    if (!res.ok) return;
+    const data = await res.json();
+    if (data.serverInfo) {
+      currentServerInfo = data.serverInfo;
+    }
+    if (data.gateway) {
+      renderGateway(data.gateway);
+    }
+  } catch {
+    // Ignore transient startup errors
+  }
 }
 
 async function copyText(text, label) {
@@ -833,6 +868,9 @@ els.createKeyForm.addEventListener("submit", async (event) => {
     if (res.key?.id) {
       revealedKeyIds.add(res.key.id);
     }
+    if (res.gateway) {
+      renderGateway(res.gateway);
+    }
     els.newKeyName.value = "";
     showToast("New API key created");
   } catch (err) {
@@ -842,7 +880,7 @@ els.createKeyForm.addEventListener("submit", async (event) => {
 
 els.toggleRequireKey.addEventListener("change", async () => {
   try {
-    await postJson("/api/gateway/settings", {
+    await sendApiJson("/api/gateway/settings", "POST", {
       requireApiKey: els.toggleRequireKey.checked,
     });
     showToast(els.toggleRequireKey.checked ? "API key required" : "API key check disabled");
@@ -853,7 +891,7 @@ els.toggleRequireKey.addEventListener("change", async () => {
 
 els.toggleFallbackModel.addEventListener("change", async () => {
   try {
-    await postJson("/api/gateway/settings", {
+    await sendApiJson("/api/gateway/settings", "POST", {
       fallbackUnknownModel: els.toggleFallbackModel.checked,
     });
     showToast(
@@ -882,7 +920,7 @@ els.copySnippetBtn.addEventListener("click", () => {
 
 els.clearApiLogsBtn.addEventListener("click", async () => {
   try {
-    await postJson("/api/gateway/logs/clear");
+    await sendApiJson("/api/gateway/logs/clear", "POST", {});
     showToast("API logs cleared");
   } catch (err) {
     showClientError(err);
@@ -901,6 +939,8 @@ events.addEventListener("init", (event) => {
   renderSnapshot(payload.snapshot);
   if (payload.gateway) {
     renderGateway(payload.gateway);
+  } else {
+    void fetchGatewayFallback();
   }
   renderWireLog();
 });

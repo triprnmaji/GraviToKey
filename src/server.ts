@@ -396,8 +396,23 @@ const server = http.createServer(async (req, res) => {
 
 async function bootstrap(): Promise<void> {
   server.requestTimeout = 10 * 60_000;
-  await new Promise<void>((resolve) => {
-    server.listen(PORT, HOST, () => resolve());
+  await new Promise<void>((resolve, reject) => {
+    const onError = (err: NodeJS.ErrnoException) => {
+      if (err.code === "EADDRINUSE") {
+        reject(
+          new Error(
+            `Port ${PORT} on ${HOST} is already in use by another process. Close the older GraviToKey server or run run.bat to replace it.`,
+          ),
+        );
+        return;
+      }
+      reject(err);
+    };
+    server.once("error", onError);
+    server.listen(PORT, HOST, () => {
+      server.off("error", onError);
+      resolve();
+    });
   });
 
   const url = `http://${HOST}:${PORT}`;
@@ -435,4 +450,7 @@ process.on("SIGTERM", () => {
   void shutdown();
 });
 
-void bootstrap();
+bootstrap().catch((err) => {
+  console.error("[GraviToKey] Failed to start:", err instanceof Error ? err.message : err);
+  process.exit(1);
+});
