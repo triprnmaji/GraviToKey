@@ -7,6 +7,7 @@ import { GraviToKeyAcpClient } from "./acp/client.js";
 import type { AcpConfig } from "./acp/types.js";
 import { ApiKeyStore, type GatewaySettings } from "./api/keyStore.js";
 import { handleV1Request } from "./api/v1Router.js";
+import { logTag, printCartoonBanner, printGatewayCard } from "./cli/terminalUi.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -125,8 +126,36 @@ function broadcastSse(eventName: string, data: unknown): void {
   }
 }
 
+let lastLoggedProcessStatus = "";
+let lastLoggedAuthStatus = "";
+let lastLoggedApiId = "";
+
 acpClient.on("state", (snapshot) => {
   broadcastSse("state", snapshot);
+
+  if (snapshot.processStatus !== lastLoggedProcessStatus) {
+    lastLoggedProcessStatus = snapshot.processStatus;
+    if (snapshot.processStatus === "connected") {
+      const info = snapshot.initializeResult?.agentInfo;
+      logTag("ACP", "mint", info ? `${info.name} v${info.version} connected` : "ACP connected");
+    } else if (snapshot.processStatus === "error" && snapshot.lastError) {
+      logTag("WARN", "coral", snapshot.lastError);
+    } else if (snapshot.processStatus === "stopped" && !snapshot.agyInstalled) {
+      logTag("WARN", "sunny", "agy CLI not detected — open UI to install in one click");
+    }
+  }
+
+  if (snapshot.authStatus !== lastLoggedAuthStatus) {
+    lastLoggedAuthStatus = snapshot.authStatus;
+    if (snapshot.authStatus === "authenticated") {
+      const tier = snapshot.tier?.name ? ` (${snapshot.tier.name})` : "";
+      logTag("AUTH", "mint", `Authenticated${tier}`);
+    } else if (snapshot.authStatus === "unauthenticated" && snapshot.agyInstalled) {
+      logTag("AUTH", "sunny", `Login required — open http://${HOST}:${PORT}`);
+    } else if (snapshot.authStatus === "authenticating") {
+      logTag("AUTH", "cobalt", "Waiting for Google OAuth in browser...");
+    }
+  }
 });
 
 acpClient.on("wire", (entry) => {
@@ -139,6 +168,17 @@ acpClient.on("wire_cleared", () => {
 
 keyStore.on("updated", (gatewaySnapshot) => {
   broadcastSse("gateway", gatewaySnapshot);
+  const newest = gatewaySnapshot.recentLogs[0];
+  if (newest && newest.id !== lastLoggedApiId) {
+    lastLoggedApiId = newest.id;
+    const tone = newest.status >= 200 && newest.status < 300 ? "mint" : "coral";
+    const totalTok = newest.inputTokens + newest.outputTokens;
+    logTag(
+      "API",
+      tone,
+      `${newest.status} ${newest.endpoint} · ${newest.resolvedModel}${newest.stream ? " (sse)" : ""} · ${newest.durationMs}ms · ${totalTok} tok`,
+    );
+  }
 });
 
 const server = http.createServer(async (req, res) => {
@@ -422,13 +462,22 @@ async function bootstrap(): Promise<void> {
   });
 
   const url = `http://${HOST}:${PORT}`;
-  console.log(`GraviToKey listening at ${url}`);
-  console.log(`OpenAI Base URL:    ${url}/v1`);
-  console.log(`Anthropic Base URL: ${url}`);
+  const activeKey = keyStore.getSnapshot().keys.find((k) => k.enabled)?.key;
+  const keyPreview = activeKey ? `${activeKey.slice(0, 10)}...${activeKey.slice(-4)}` : undefined;
+
+  if (!process.env.GRAVITOKEY_BANNER_SHOWN) {
+    printCartoonBanner();
+  }
+  printGatewayCard({
+    url,
+    openAiBaseUrl: `${url}/v1`,
+    anthropicBaseUrl: url,
+    keyPreview,
+  });
 
   // Auto-connect ACP server on boot
   acpClient.start().catch((err) => {
-    console.error("Initial ACP start failed:", err instanceof Error ? err.message : err);
+    logTag("WARN", "coral", `Initial ACP start failed: ${err instanceof Error ? err.message : err}`);
   });
 
   const shouldOpenBrowser =
